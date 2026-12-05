@@ -121,7 +121,21 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
     // 앞에서 잘 찾은 본문이 남아 있으면 그대로 쓴다 (늦게 붙는 내용 때문에 엉뚱한 곳으로 바뀌지 않게)
     var prev = window.__csArt;
     if (prev && document.contains(prev) && shown(prev) && (!art || score(prev) >= bs*0.7)) { art = prev; bs = score(prev); }
-    if (!art || bs < 120) return 'none';
+    // 정해둔 자리로 못 찾으면: 글 제목이 적힌 곳을 찾아, 그 위로 올라가며 이미지·글이 충분한 칸을 본문으로 삼는다
+    if ((!art || bs < 120) && T) {
+      var heads = Array.prototype.filter.call(document.querySelectorAll('h1,h2,h3,h4,strong,b,p,span,div'), function(e){
+        return shown(e) && e.children.length < 6 && (e.innerText||'').indexOf(T) >= 0 && (e.innerText||'').length < 300 && !bad(e);
+      });
+      heads.sort(function(a,b){ return (a.innerText||'').length - (b.innerText||'').length; });
+      var h0 = heads[0];
+      for (var n2 = h0 && h0.parentElement, d2 = 0; n2 && n2 !== document.body && d2 < 12; n2 = n2.parentElement, d2++) {
+        if (n2.querySelector('header,nav') && !n2.querySelector('header,nav').contains(h0)) break;
+        var media = n2.querySelectorAll('img,video,iframe').length, tl = (n2.innerText||'').length;
+        if (media >= 1 || tl > 400) { art = n2; bs = score(n2); break; }
+      }
+    }
+    if (!art) return 'none:본문 자리를 못 찾음';
+    if (bs < 120) return 'none:본문이 너무 짧음';
     // 본문 영역이 너무 넓게 잡혔으면, 내용 대부분을 가진 안쪽 칸으로 좁힌다
     for (var dd=0; dd<5; dd++){
       var bk=null, b2=-1;
@@ -211,17 +225,25 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
       document.querySelectorAll('[data-cs-path],[data-cs-root]').forEach(function(e){ e.removeAttribute('data-cs-path'); e.removeAttribute('data-cs-root'); });
       document.querySelectorAll('[data-cs-hidden]').forEach(function(e){ e.style.removeProperty('display'); e.removeAttribute('data-cs-hidden'); });
       window.__csArt = null;
-      return 'none';
+      return 'none:정리하면 본문이 안 보임(h=' + Math.round(h) + ')';
     }
     return 'ok';
-  } catch(e) { return 'err'; }
+  } catch(e) { return 'err:' + (e && e.message ? e.message : e); }
 })(${arr(articleSel[site].orEmpty() + genericArticle)}, $own, ${arr(commentSel[site].orEmpty() + genericComment)}, '$t', '${site.postPattern.pattern.replace("\\", "\\\\").replace("'", "\\'")}');
 """
     }
 
     /** 본문만 보이게 한 번 시도. 결과(성공 여부)를 알려준다 */
+    /** 마지막으로 본문 정리가 실패한 이유 (화면에 잠깐 보여줌) */
+    var lastFail: String? = null
+
     fun isolateOnce(view: WebView, site: Site, title: String, done: (Boolean) -> Unit) {
-        view.evaluateJavascript(isolateJs(site, title)) { r -> done(r?.contains("ok") == true) }
+        view.evaluateJavascript(isolateJs(site, title)) { r ->
+            val v = runCatching { org.json.JSONTokener(r).nextValue() as? String }.getOrNull() ?: ""
+            val ok = v == "ok"
+            if (!ok) lastFail = v.substringAfter(':', "").ifBlank { "알 수 없음" }
+            done(ok)
+        }
     }
 
     /** 로딩이 끝난 뒤: 늦게 붙는 댓글을 위해 몇 번 더 반복 */

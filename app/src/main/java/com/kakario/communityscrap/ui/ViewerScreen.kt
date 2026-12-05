@@ -260,7 +260,10 @@ fun ViewerScreen(start: Post?, list: List<Post>, onBack: () -> Unit) {
                             if (token != loadToken) return@isolateOnce
                             if (ok) { isoOk = true; reveal(view) }
                             else if (left > 0) view.postDelayed({ if (token == loadToken && !isoOk && !showOriginal) tryIsolate(view, url, left - 1) }, 500)
-                            else covered = false
+                            else {
+                                covered = false
+                                android.widget.Toast.makeText(c, "본문만 보기 실패: ${WebTweaks.lastFail ?: "알 수 없음"}", android.widget.Toast.LENGTH_LONG).show()
+                            }
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
@@ -303,7 +306,7 @@ fun ViewerScreen(start: Post?, list: List<Post>, onBack: () -> Unit) {
                             WebTweaks.inject(view)
                             if (Store.isolate && !showOriginal) {
                                 val site = Site.forUrl(url ?: post.url) ?: post.site
-                                if (!isoOk) tryIsolate(view, url, 4)
+                                if (!isoOk) tryIsolate(view, url, 8)
                                 val token = loadToken
                                 WebTweaks.isolateLater(view, site, post.title) { token == loadToken && !showOriginal && Store.isolate }
                             } else covered = false
