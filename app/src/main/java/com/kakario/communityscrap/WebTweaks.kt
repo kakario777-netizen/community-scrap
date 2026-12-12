@@ -85,7 +85,7 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
         val own = articleSel[site].orEmpty().size
         val t = title.take(14).replace("\\", "").replace("'", "").replace("\n", " ")
         return """
-(function(A,OWN,C,T,P){
+(function(A,OWN,C,T,P,LOOSE_NAV){
   try {
     var BAD = /(^|[\s_-])(comment|cmt|reply|write|form|login|footer|header|gnb|menu|sidebar|aside)/i;
     function bad(e){
@@ -94,6 +94,13 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
         if (n.tagName==='FORM' || n.tagName==='HEADER' || n.tagName==='NAV' || n.tagName==='FOOTER') return true;
       }
       return false;
+    }
+    // 사이트 맨 위 머리말(로고·메뉴)인지: 글 안의 '이전/다음 글' nav는 머리말이 아니다
+    var TOP = 'header,#head,#header,[id*=gnb],[class*=gnb],[class*=navbar],[class*=top_menu],[class*=topmenu]';
+    // 고급유머는 글 안에 이전/다음 글 nav가 있어서 실제 머리말만 본다(확인함). 다른 사이트는 예전처럼 첫 header/nav 기준.
+    function hasTop(e){
+      if (LOOSE_NAV) return !!e.querySelector(TOP);
+      return e.contains(document.querySelector('header,nav'));
     }
     function shown(e){
       if (!e.getClientRects().length) return false;
@@ -112,7 +119,7 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
     for (var i=0;i<A.length;i++){
       document.querySelectorAll(A[i]).forEach(function(e){
         if (e===document.body || e===document.documentElement || bad(e) || !shown(e)) return;
-        if (e.contains(document.querySelector('header,nav'))) return;
+        if (hasTop(e)) return;
         var s=score(e); if (i<OWN) s+=500;
         if (s>bs){bs=s;art=e;}
       });
@@ -129,7 +136,7 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
       heads.sort(function(a,b){ return (a.innerText||'').length - (b.innerText||'').length; });
       var h0 = heads[0];
       for (var n2 = h0 && h0.parentElement, d2 = 0; n2 && n2 !== document.body && d2 < 12; n2 = n2.parentElement, d2++) {
-        if (n2.querySelector('header,nav') && !n2.querySelector('header,nav').contains(h0)) break;
+        if (hasTop(n2)) break;
         var media = n2.querySelectorAll('img,video,iframe').length, tl = (n2.innerText||'').length;
         if (media >= 1 || tl > 400) { art = n2; bs = score(n2); break; }
       }
@@ -155,7 +162,19 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
       });
     }
     // 너무 큰(페이지 전체를 감싸는) 칸은 빼고, 남은 댓글 칸들의 공통 부모가 가까우면 부모째 남긴다
-    cms = cms.filter(function(e){ return !e.contains(document.querySelector('header,nav')); });
+    // 다른 글 목록 안의 '댓글 수' 표시 같은 건 댓글 칸이 아니다: 글 링크가 3개 이상 모인 묶음 안에 있으면 뺀다
+    var PRX = null; try { PRX = new RegExp(P); } catch(e) {}
+    function inPostList(e){
+      if (!PRX || !LOOSE_NAV) return false;  // 고급유머에서만 확인한 규칙
+      for (var n = e; n && n !== document.body; n = n.parentElement) {
+        if (n.contains(art) || n.querySelector('textarea')) return false;
+        var cnt = 0;
+        n.querySelectorAll('a[href]').forEach(function(a){ if (PRX.test(a.href)) cnt++; });
+        if (cnt >= 3) return true;
+      }
+      return false;
+    }
+    cms = cms.filter(function(e){ return !hasTop(e) && shown(e) && !inPostList(e); });
     if (cms.length > 1) {
       var par = cms[0].parentElement;
       while (par && !cms.every(function(x){ return par.contains(x); })) par = par.parentElement;
@@ -229,7 +248,7 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
     }
     return 'ok';
   } catch(e) { return 'err:' + (e && e.message ? e.message : e); }
-})(${arr(articleSel[site].orEmpty() + genericArticle)}, $own, ${arr(commentSel[site].orEmpty() + genericComment)}, '$t', '${site.postPattern.pattern.replace("\\", "\\\\").replace("'", "\\'")}');
+})(${arr(articleSel[site].orEmpty() + genericArticle)}, $own, ${arr(commentSel[site].orEmpty() + genericComment)}, '$t', '${site.postPattern.pattern.replace("\\", "\\\\").replace("'", "\\'")}', ${site == Site.GOODGAG});
 """
     }
 
