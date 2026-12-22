@@ -85,7 +85,7 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
         val own = articleSel[site].orEmpty().size
         val t = title.take(14).replace("\\", "").replace("'", "").replace("\n", " ")
         return """
-(function(A,OWN,C,T,P,LOOSE_NAV){
+(function(A,OWN,C,T,P,LOOSE_NAV,LIST_FILTER){
   try {
     var BAD = /(^|[\s_-])(comment|cmt|reply|write|form|login|footer|header|gnb|menu|sidebar|aside)/i;
     function bad(e){
@@ -165,7 +165,7 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
     // 다른 글 목록 안의 '댓글 수' 표시 같은 건 댓글 칸이 아니다: 글 링크가 3개 이상 모인 묶음 안에 있으면 뺀다
     var PRX = null; try { PRX = new RegExp(P); } catch(e) {}
     function inPostList(e){
-      if (!PRX || !LOOSE_NAV) return false;  // 고급유머에서만 확인한 규칙
+      if (!PRX || !LIST_FILTER) return false;  // 실제 페이지로 확인한 사이트만
       for (var n = e; n && n !== document.body; n = n.parentElement) {
         if (n.contains(art) || n.querySelector('textarea')) return false;
         var cnt = 0;
@@ -174,7 +174,9 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
       }
       return false;
     }
-    cms = cms.filter(function(e){ return !hasTop(e) && shown(e) && !inPostList(e); });
+    // 숫자 하나뿐인 댓글 수 표시(쓰기 칸 없음)도 댓글 칸이 아니다 — 확인한 사이트만
+    function badgeOnly(e){ return LIST_FILTER && (e.innerText || '').trim().length < 15 && !e.querySelector('textarea,input,form,li'); }
+    cms = cms.filter(function(e){ return !hasTop(e) && shown(e) && !inPostList(e) && !badgeOnly(e); });
     if (cms.length > 1) {
       var par = cms[0].parentElement;
       while (par && !cms.every(function(x){ return par.contains(x); })) par = par.parentElement;
@@ -246,9 +248,11 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
       window.__csArt = null;
       return 'none:정리하면 본문이 안 보임(h=' + Math.round(h) + ')';
     }
-    return 'ok';
+    // 남긴 본문 안에 글 제목이 없으면 앱이 제목 줄을 따로 보여주도록 알린다
+    var hasTitle = !T || keep.some(function(k){ return (k.innerText || '').indexOf(T) >= 0; });
+    return hasTitle ? 'ok' : 'ok:notitle';
   } catch(e) { return 'err:' + (e && e.message ? e.message : e); }
-})(${arr(articleSel[site].orEmpty() + genericArticle)}, $own, ${arr(commentSel[site].orEmpty() + genericComment)}, '$t', '${site.postPattern.pattern.replace("\\", "\\\\").replace("'", "\\'")}', ${site == Site.GOODGAG});
+})(${arr(articleSel[site].orEmpty() + genericArticle)}, $own, ${arr(commentSel[site].orEmpty() + genericComment)}, '$t', '${site.postPattern.pattern.replace("\\", "\\\\").replace("'", "\\'")}', ${site == Site.GOODGAG}, ${site in listFilterSites});
 """
     }
 
@@ -256,10 +260,14 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
     /** 마지막으로 본문 정리가 실패한 이유 (화면에 잠깐 보여줌) */
     var lastFail: String? = null
 
+    /** 본문만 보기 뒤 화면에 글 제목이 안 보이는지 (그러면 앱이 제목 줄을 보여줌) */
+    var titleMissing by androidx.compose.runtime.mutableStateOf(false)
+
     fun isolateOnce(view: WebView, site: Site, title: String, done: (Boolean) -> Unit) {
         view.evaluateJavascript(isolateJs(site, title)) { r ->
             val v = runCatching { org.json.JSONTokener(r).nextValue() as? String }.getOrNull() ?: ""
-            val ok = v == "ok"
+            val ok = v.startsWith("ok")
+            if (ok) titleMissing = v == "ok:notitle"
             if (!ok) lastFail = v.substringAfter(':', "").ifBlank { "알 수 없음" }
             done(ok)
         }
@@ -271,6 +279,9 @@ img, video { pointer-events:auto !important; -webkit-user-drag:auto !important; 
         view.postDelayed({ if (stillValid()) view.evaluateJavascript(js, null) }, 1200)
         view.postDelayed({ if (stillValid()) view.evaluateJavascript(js, null) }, 3000)
     }
+
+    /** 다른 글 목록의 댓글 수 표시를 댓글로 착각하지 않게 거르는 규칙: 2026-12 실제 페이지로 확인한 사이트만 */
+    private val listFilterSites = setOf(Site.GOODGAG, Site.RULIWEB, Site.DCINSIDE, Site.BOBAEDREAM)
 
     const val FONT_HOST = "cs-font.local"
 

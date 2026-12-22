@@ -201,7 +201,8 @@ fun ViewerScreen(start: Post?, list: List<Post>, onBack: () -> Unit) {
             }) { Icon(Icons.Filled.OpenInBrowser, "브라우저로 열기") }
         }
         // 루리웹은 글 화면에 제목이 안 나와서 아이콘 줄 아래에 따로 보여준다
-        if (post.site == Site.RULIWEB && !showOriginal) {
+        // 본문만 남긴 화면에 글 제목이 없을 때(확인 결과에 따라) 아이콘 줄 아래에 제목을 보여준다
+        if (WebTweaks.titleMissing && !showOriginal && !covered) {
             Text(
                 post.title,
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -296,6 +297,7 @@ fun ViewerScreen(start: Post?, list: List<Post>, onBack: () -> Unit) {
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                             WebTweaks.inject(view)
                             isoOk = false
+                            WebTweaks.titleMissing = false
                             covered = Store.isolate && !showOriginal
                             val token = ++loadToken
                             // 너무 오래 걸리면 그냥 보여준다

@@ -72,6 +72,19 @@ object Net {
         else -> null
     }
 
+    /** HTML과 리다이렉트 후 실제 주소 (모바일 사이트로 넘어가는 경우 링크 기준 주소가 바뀜) */
+    suspend fun getHtmlAndUrl(url: String): Pair<String, String>? = withContext(Dispatchers.IO) {
+        runCatching {
+            client.newCall(
+                Request.Builder().url(url)
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .build()
+            ).execute().use { res ->
+                if (!res.isSuccessful) null else res.body?.string()?.let { it to res.request.url.toString() }
+            }
+        }.getOrNull()
+    }
+
     suspend fun getHtml(url: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             client.newCall(
@@ -109,7 +122,7 @@ object WebFetcher {
                             // 화면이 그려질 시간을 조금 준 뒤 HTML을 꺼낸다
                             handler.postDelayed({
                                 if (!cont.isActive) return@postDelayed
-                                view.evaluateJavascript("document.documentElement.outerHTML") { js ->
+                                view.evaluateJavascript("(document.querySelector('base[href]') ? '' : '<base href=\"' + location.href.replace(/\"/g, '') + '\">') + document.documentElement.outerHTML") { js ->
                                     if (!cont.isActive) return@evaluateJavascript
                                     val html = runCatching { JSONTokener(js).nextValue() as? String }.getOrNull()
                                         ?: return@evaluateJavascript

@@ -122,8 +122,10 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     /** 먼저 바로 접속해 보고, 막히거나 글이 안 보이면 보이지 않는 웹뷰로 다시 연다 */
     private suspend fun fetch(site: Site, url: String, wantCats: Boolean): List<Post>? {
         var page: String? = null
-        val html = Net.getHtml(url)
-        var result = html?.let { h -> withContext(Dispatchers.Default) { runCatching { Parser.parse(site, h, url) }.getOrNull() } }
+        val got = Net.getHtmlAndUrl(url)
+        val html = got?.first
+        val realUrl = got?.second ?: url
+        var result = html?.let { h -> withContext(Dispatchers.Default) { runCatching { Parser.parse(site, h, realUrl) }.getOrNull() } }
         if (!result.isNullOrEmpty()) page = html
         else {
             val viaWeb = WebFetcher.load(getApplication(), url) { h ->

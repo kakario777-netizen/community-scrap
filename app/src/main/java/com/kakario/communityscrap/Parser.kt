@@ -135,7 +135,90 @@ object Parser {
     /** 제목이 날짜·시간·숫자뿐이면 글이 아니다 */
     private val notTitle = Regex("""^[\d\s.:/\-()년월일시분초전]+$""")
 
+    /**
+     * 사이트별 목록 규칙 (2026-12 실제 모바일 페이지로 확인한 구조).
+     * 앱은 휴대폰 브라우저로 접속해서 루리웹·디시·보배는 모바일 사이트(m.~) 목록을 받는다.
+     */
+    private class RowSpec(
+        val rows: String, val link: String, val title: String, val titleStrip: String = "",
+        val category: String? = null, val comments: String? = null, val info: String? = null,
+        val time: String? = null, val views: String? = null, val likes: String? = null,
+    )
+
+    private val specs = mapOf(
+        // 고급유머: ul.photo > li (공지 li.notice 제외)
+        Site.GOODGAG to listOf(RowSpec(
+            rows = "ul.photo > li:not(.notice)", link = "p.subject a[href]", title = ".title",
+            comments = ".reply", info = ".writer", time = ".date",
+        )),
+        // 루리웹 모바일: 본 목록 표만 (위·아래 인기글 위젯, 핫딜 줄 tr.other 제외)
+        Site.RULIWEB to listOf(
+            RowSpec(
+                rows = "table.board_list_table tr.table_body:not(.other):not(.notice)", link = "a.subject_link[href*=/read/]",
+                title = "a.subject_link[href*=/read/]", titleStrip = ".replycount, .num_reply, i",
+                category = ".divsn", comments = ".replycount .num, .num_reply", info = ".writer",
+                time = ".time", views = ".hit", likes = ".recomd",
+            ),
+        ),
+        // 디시 모바일: ul.gall-detail-lst (공지 목록 #notice_list 제외), 제목 앞 [말머리]는 <b>
+        Site.DCINSIDE to listOf(RowSpec(
+            rows = "ul.gall-detail-lst > li", link = "a.lt[href]", title = ".subjectin", titleStrip = "b",
+            // 일반 갤러리는 ginfo 첫 칸이 말머리(예: 일반), 실베는 제목 앞 <b>[갤]</b>. 시간은 닉네임 바로 다음 칸
+            category = ".subjectin > b, .ginfo > li:first-child:not(.list-nick)", comments = ".ct", info = ".list-nick",
+            time = ".ginfo > li.list-nick + li", likes = ".up-add span",
+        )),
+        // 보배드림 모바일: ul.rank > li, 아래 줄 span.block = 말머리·작성자·시간·조회·추천
+        Site.BOBAEDREAM to listOf(RowSpec(
+            rows = "ul.rank > li", link = ".info > a[href]", title = ".txt .cont",
+            category = ".txt2 .block:nth-of-type(1)", comments = ".txt5 .num",
+            info = ".txt2 .block:nth-of-type(2)", time = ".txt2 .block:nth-of-type(3)",
+        )),
+    )
+
+    private fun num(t: String?): Int? {
+        val clean = t?.replace(",", "")?.trim() ?: return null
+        Regex("""(\d+(?:\.\d+)?)\s*만""").find(clean)?.let { return (it.groupValues[1].toDouble() * 10000).toInt() }
+        return Regex("""\d{1,9}""").find(clean)?.value?.toIntOrNull()
+    }
+
+    /** 줄 안에서 '조회 123' / '추천 45' 같은 글자를 찾는다 */
+    private fun labeled(row: Element, label: String): Int? =
+        row.getElementsContainingOwnText(label).firstNotNullOfOrNull { e ->
+            Regex(label + """\s*([\d,.]+만?)""").find(e.text())?.groupValues?.get(1)?.let(::num)
+        }
+
+    private fun parseBySpec(site: Site, doc: org.jsoup.nodes.Document): List<Post> {
+        for (spec in specs[site].orEmpty()) {
+            val out = LinkedHashMap<String, Post>()
+            for (row in doc.select(spec.rows)) {
+                val a = row.selectFirst(spec.link) ?: continue
+                val href = a.absUrl("href").substringBefore('#')
+                val id = site.postPattern.find(href)?.groupValues?.last() ?: continue
+                val tEl = row.selectFirst(spec.title) ?: a
+                val title = tEl.clone().apply { if (spec.titleStrip.isNotEmpty()) select(spec.titleStrip).remove() }
+                    .text().replace(Regex("\\s+"), " ").trim()
+                if (title.length < 2) continue
+                fun txt(sel: String?) = sel?.let { row.selectFirst(it)?.text()?.trim()?.takeIf { t -> t.isNotEmpty() && t.length < 30 } }
+                val cat = txt(spec.category)?.trim('[', ']', ' ')?.takeIf { it.length <= 12 }
+                if (id !in out) out[id] = Post(
+                    site, id, title, href,
+                    thumb = pickThumb(row),
+                    comments = num(txt(spec.comments)),
+                    info = txt(spec.info),
+                    category = cat,
+                    time = txt(spec.time),
+                    views = num(txt(spec.views)) ?: labeled(row, "조회"),
+                    likes = num(txt(spec.likes)) ?: labeled(row, "추천"),
+                )
+            }
+            if (out.isNotEmpty()) return out.values.toList()
+        }
+        return emptyList()
+    }
+
     fun parse(site: Site, html: String, baseUrl: String): List<Post> {
+        val bySpec = runCatching { parseBySpec(site, Jsoup.parse(html, baseUrl)) }.getOrDefault(emptyList())
+        if (bySpec.isNotEmpty()) return bySpec
         val strict = parse(site, html, baseUrl, strict = true)
         return strict.ifEmpty { parse(site, html, baseUrl, strict = false) }
     }

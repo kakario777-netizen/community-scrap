@@ -77,10 +77,36 @@ enum class Site(
         home = "https://www.bobaedream.co.kr/",
         pageParam = "page",
         cookieUrls = listOf("https://www.bobaedream.co.kr", "https://m.bobaedream.co.kr", "https://bobaedream.co.kr"),
-        postPattern = Regex("""^https?://(?:(?:www\.)?bobaedream\.co\.kr/view\?(?:.*&)?[Nn]o=|m\.bobaedream\.co\.kr/board/bbs_view/[\w-]+/)(\d+)"""),
+        postPattern = Regex("""^https?://(?:(?:www\.)?bobaedream\.co\.kr/view\?(?:.*&)?[Nn]o=|(?:m\.|www\.)?bobaedream\.co\.kr/board/bbs_view/[\w-]+/)(\d+)"""),
     );
 
-    fun pageUrl(base: String, page: Int): String {
+    /**
+     * 앱(휴대폰 브라우저)으로 접속하면 디시·보배는 모바일 사이트로 넘어가면서 페이지 번호를 잃는다(2026-12 확인).
+     * 그래서 처음부터 모바일 목록 주소로 바꿔서 연다.
+     */
+    fun mobileList(base: String): String {
+        val u = runCatching { java.net.URI(base) }.getOrNull() ?: return base
+        val host = u.host ?: return base
+        val q = (u.rawQuery ?: "").split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        return when {
+            this == DCINSIDE && host == "gall.dcinside.com" && q["id"] != null -> {
+                val kind = if ((u.path ?: "").startsWith("/mini/")) "mini" else "board"
+                val rest = q.filterKeys { it != "id" && it != "page" }.entries.joinToString("&") { "${it.key}=${it.value}" }
+                "https://m.dcinside.com/$kind/${q["id"]}" + (if (rest.isNotEmpty()) "?$rest" else "")
+            }
+            this == BOBAEDREAM && host.endsWith("bobaedream.co.kr") && !host.startsWith("m.") && (u.path ?: "") == "/list" && q["code"] != null ->
+                "https://m.bobaedream.co.kr/board/new_writing/${q["code"]}"
+            else -> base
+        }
+    }
+
+    fun pageUrl(rawBase: String, page: Int): String {
+        val base = mobileList(rawBase)
+        // 보배 모바일은 페이지를 주소 끝 /2 로 받는다(?page=2 는 무시됨, 확인함)
+        if (this == BOBAEDREAM && base.contains("m.bobaedream.co.kr/board/new_writing/")) {
+            val b = base.substringBefore('?').trimEnd('/').replace(Regex("""/\d+$"""), "")
+            return if (page <= 1) b else "$b/$page"
+        }
         if (page <= 1) return base
         val clean = base.replace(Regex("""([?&])${pageParam}=\d+&?"""), "$1").trimEnd('?', '&')
         val sep = if (clean.contains('?')) '&' else '?'
