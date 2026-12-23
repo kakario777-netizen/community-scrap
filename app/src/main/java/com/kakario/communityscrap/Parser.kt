@@ -143,6 +143,8 @@ object Parser {
         val rows: String, val link: String, val title: String, val titleStrip: String = "",
         val category: String? = null, val comments: String? = null, val info: String? = null,
         val time: String? = null, val views: String? = null, val likes: String? = null,
+        /** 전체 제목이 따로 들어 있는 곳 (있으면 우선) */
+        val fullTitle: String? = null,
     )
 
     private val specs = mapOf(
@@ -181,6 +183,13 @@ object Parser {
             category = ".subjectin > b, .ginfo > li:first-child:not(.list-nick)", comments = ".ct", info = ".list-nick",
             time = ".ginfo > li.list-nick + li", likes = ".up-add span",
         )),
+        // 에펨 모바일(m.fmkorea.com, 폰에서 복사한 구조로 확인): 핫딜 끼움 줄·공지·광고 제외.
+        // 화면 제목은 스크립트가 '...'로 줄이므로 전체 제목이 든 a.read_more를 먼저 쓴다
+        Site.FMKOREA to listOf(RowSpec(
+            rows = "div.fm_best_widget > ul > li.li:not(.li_best2_hotdeal1)", link = "h3.title a[href]",
+            title = "h3.title a", titleStrip = ".comment_count", fullTitle = "a.read_more",
+            category = ".category", comments = ".comment_count", info = ".author", time = ".regdate", likes = ".voted_count",
+        )),
         // 보배드림 모바일: ul.rank > li, 아래 줄 span.block = 말머리·작성자·시간·조회·추천
         Site.BOBAEDREAM to listOf(RowSpec(
             rows = "ul.rank > li", link = ".info > a[href]", title = ".txt .cont",
@@ -208,11 +217,11 @@ object Parser {
                 val a = row.selectFirst(spec.link) ?: continue
                 val href = a.absUrl("href").substringBefore('#')
                 val id = site.postPattern.find(href)?.groupValues?.last() ?: continue
-                val tEl = row.selectFirst(spec.title) ?: a
+                val tEl = spec.fullTitle?.let { row.selectFirst(it) }?.takeIf { it.text().isNotBlank() } ?: row.selectFirst(spec.title) ?: a
                 val title = tEl.clone().apply { if (spec.titleStrip.isNotEmpty()) select(spec.titleStrip).remove() }
                     .text().replace(Regex("\\s+"), " ").trim()
                 if (title.length < 2) continue
-                fun txt(sel: String?) = sel?.let { row.selectFirst(it)?.text()?.trim()?.takeIf { t -> t.isNotEmpty() && t.length < 30 } }
+                fun txt(sel: String?) = sel?.let { row.selectFirst(it)?.text()?.trim(' ', '/')?.takeIf { t -> t.isNotEmpty() && t.length < 30 } }
                 val cat = txt(spec.category)?.trim('[', ']', ' ')?.takeIf { it.length <= 12 }
                 if (id !in out) out[id] = Post(
                     site, id, title, href,

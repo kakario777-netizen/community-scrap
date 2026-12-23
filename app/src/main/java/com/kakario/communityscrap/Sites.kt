@@ -96,6 +96,8 @@ enum class Site(
             }
             this == BOBAEDREAM && host.endsWith("bobaedream.co.kr") && !host.startsWith("m.") && (u.path ?: "") == "/list" && q["code"] != null ->
                 "https://m.bobaedream.co.kr/board/new_writing/${q["code"]}"
+            // 에펨은 폰으로 접속하면 m. 사이트로 넘어간다(폰에서 확인)
+            this == FMKOREA && (host == "www.fmkorea.com" || host == "fmkorea.com") -> base.replaceFirst(host, "m.fmkorea.com")
             else -> base
         }
     }
@@ -106,6 +108,12 @@ enum class Site(
         if (this == BOBAEDREAM && base.contains("m.bobaedream.co.kr/board/new_writing/")) {
             val b = base.substringBefore('?').trimEnd('/').replace(Regex("""/\d+$"""), "")
             return if (page <= 1) b else "$b/$page"
+        }
+        // 에펨 모바일의 페이지 링크는 /index.php?mid=게시판&page=N 형식
+        if (this == FMKOREA && page > 1) {
+            Regex("""^(https?://m\.fmkorea\.com)/([a-z_0-9]+)/?$""").find(base)?.let { m ->
+                return "${m.groupValues[1]}/index.php?mid=${m.groupValues[2]}&page=$page"
+            }
         }
         if (page <= 1) return base
         val clean = base.replace(Regex("""([?&])${pageParam}=\d+&?"""), "$1").trimEnd('?', '&')
