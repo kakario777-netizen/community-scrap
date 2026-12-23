@@ -77,7 +77,7 @@ import com.kakario.communityscrap.Site
 import com.kakario.communityscrap.Store
 
 @Composable
-fun SettingsScreen(onLogin: (Site) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(onLogin: (Site) -> Unit, onCopy: (Site) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     @Suppress("UNUSED_VARIABLE") val v = Store.loginVersion // 로그인 상태가 바뀌면 다시 그림
     val ctx = LocalContext.current
@@ -161,7 +161,7 @@ fun SettingsScreen(onLogin: (Site) -> Unit, onBack: () -> Unit) {
                 "로그인을 한 번 해 두면, 목록을 불러올 때와 글을 볼 때 그 로그인 상태가 그대로 쓰여요.",
                 fontSize = 13.sp, color = Sub, lineHeight = 19.sp,
             )
-            Site.entries.forEach { site -> SiteCard(site, onLogin) }
+            Site.entries.forEach { site -> SiteCard(site, onLogin, onCopy) }
         }
     }
 }
@@ -282,7 +282,7 @@ private fun CheckRow(title: String, desc: String, checked: Boolean, onChange: (B
 }
 
 @Composable
-private fun SiteCard(site: Site, onLogin: (Site) -> Unit) {
+private fun SiteCard(site: Site, onLogin: (Site) -> Unit, onCopy: (Site) -> Unit) {
     val ctx = LocalContext.current
     val on = site in Store.enabled
     val logged = Store.hasLogin(site)
@@ -325,6 +325,9 @@ private fun SiteCard(site: Site, onLogin: (Site) -> Unit) {
                     }) { Text("로그아웃") }
                 }
                 Button(onClick = { onLogin(site) }) { Text(if (logged) "다시 로그인" else "로그인") }
+            }
+            TextButton(onClick = { onCopy(site) }, modifier = Modifier.align(Alignment.End)) {
+                Text("페이지 구조 복사", fontSize = 13.sp, color = Sub)
             }
         }
     }

@@ -88,6 +88,7 @@ fun HomeScreen(
     onOpen: (Post, List<Post>) -> Unit,
     onSettings: () -> Unit,
     onBookmarks: () -> Unit,
+    onCheck: (Site) -> Unit,
 ) {
     val ctx = LocalContext.current
     val sites = Site.entries.filter { it in Store.enabled }
@@ -191,7 +192,7 @@ fun HomeScreen(
                 val errs = if (current == null) targetSites.mapNotNull { s -> feed.errors[s]?.let { s to it } }
                 else listOfNotNull(feed.pageError[current]?.let { current to it })
                 items(errs, key = { "err_" + it.first.name }) { (s, msg) ->
-                    ErrorCard(s, msg, onRetry = { if (current == null) feed.refreshSite(s) else feed.openPage(s, curPage) })
+                    ErrorCard(s, msg, onCheck = if (feed.needCheck[s] == true) ({ onCheck(s) }) else null, onRetry = { if (current == null) feed.refreshSite(s) else feed.openPage(s, curPage) })
                 }
                 if (current != null && anyLoading && list.isNotEmpty()) {
                     item(key = "toploading") {
@@ -273,7 +274,7 @@ private fun PageBtn(label: String, on: Boolean, enabled: Boolean, onClick: () ->
 }
 
 @Composable
-private fun ErrorCard(site: Site, msg: String, onRetry: () -> Unit) {
+private fun ErrorCard(site: Site, msg: String, onCheck: (() -> Unit)?, onRetry: () -> Unit) {
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(10.dp),
@@ -288,7 +289,8 @@ private fun ErrorCard(site: Site, msg: String, onRetry: () -> Unit) {
                 SiteTag(site)
                 Text(msg, fontSize = 13.sp, color = Pal.cur.text)
             }
-            TextButton(onClick = onRetry) { Text("다시") }
+            if (onCheck != null) TextButton(onClick = onCheck) { Text("확인하기", fontWeight = FontWeight.Bold) }
+            else TextButton(onClick = onRetry) { Text("다시") }
         }
     }
 }

@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.kakario.communityscrap.PageCheck
 import com.kakario.communityscrap.Post
 import com.kakario.communityscrap.Current
 import com.kakario.communityscrap.Site
@@ -257,6 +258,8 @@ fun ViewerScreen(start: Post?, list: List<Post>, onBack: () -> Unit) {
                     fun tryIsolate(view: WebView, url: String?, left: Int) {
                         val token = loadToken
                         val site = Site.forUrl(url ?: post.url) ?: post.site
+                        // 사람 확인 화면이면 그대로 보여준다. 통과하면 글이 새로 열리면서 다시 정리된다
+                        if (PageCheck.isCheckTitle(view.title)) { covered = false; return }
                         WebTweaks.isolateOnce(view, site, post.title) { ok ->
                             if (token != loadToken) return@isolateOnce
                             if (ok) { isoOk = true; reveal(view) }
@@ -271,7 +274,7 @@ fun ViewerScreen(start: Post?, list: List<Post>, onBack: () -> Unit) {
                         override fun onProgressChanged(view: WebView, newProgress: Int) {
                             progress = newProgress
                             if (newProgress > 30) WebTweaks.inject(view)
-                            if (newProgress >= 45 && covered && !isoOk && !showOriginal) {
+                            if (newProgress >= 45 && covered && !isoOk && !showOriginal && !PageCheck.isCheckTitle(view.title)) {
                                 val site = Site.forUrl(view.url ?: post.url) ?: post.site
                                 val token = loadToken
                                 WebTweaks.isolateOnce(view, site, post.title) { ok ->
@@ -306,7 +309,8 @@ fun ViewerScreen(start: Post?, list: List<Post>, onBack: () -> Unit) {
 
                         override fun onPageFinished(view: WebView, url: String?) {
                             WebTweaks.inject(view)
-                            if (Store.isolate && !showOriginal) {
+                            if (PageCheck.isCheckTitle(view.title)) covered = false
+                            else if (Store.isolate && !showOriginal) {
                                 val site = Site.forUrl(url ?: post.url) ?: post.site
                                 if (!isoOk) tryIsolate(view, url, 8)
                                 val token = loadToken

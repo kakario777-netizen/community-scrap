@@ -146,6 +146,20 @@ object Parser {
     )
 
     private val specs = mapOf(
+        Site.ARCA to listOf(
+            // 베스트 라이브: div.vrow.hybrid 안에 제목·아랫줄(작성자·시간)·썸네일이 각각 따로 링크
+            RowSpec(
+                rows = "div.vrow.hybrid:not(.notice)", link = "a.hybrid-title[href]", title = "a.hybrid-title",
+                titleStrip = ".info, .media-icon", category = ".badges .badge", comments = ".comment-count",
+                info = ".col-author", time = ".col-time time", views = ".vrow-bottom .col-view", likes = ".vrow-bottom .col-rate",
+            ),
+            // 일반 채널: 줄 전체가 하나의 링크 a.vrow (공지·광고 .notice 제외)
+            RowSpec(
+                rows = "a.vrow.column:not(.notice)", link = "a.vrow[href]", title = ".col-title .title",
+                titleStrip = ".info, .media-icon", category = ".badges .badge", comments = ".comment-count",
+                info = ".col-author", time = ".col-time time", views = ".vrow-bottom .col-view", likes = ".vrow-bottom .col-rate",
+            ),
+        ),
         // 고급유머: ul.photo > li (공지 li.notice 제외)
         Site.GOODGAG to listOf(RowSpec(
             rows = "ul.photo > li:not(.notice)", link = "p.subject a[href]", title = ".title",

@@ -29,6 +29,7 @@ import com.kakario.communityscrap.ui.BookmarksScreen
 import com.kakario.communityscrap.ui.HomeScreen
 import com.kakario.communityscrap.ui.LoginScreen
 import com.kakario.communityscrap.ui.SettingsScreen
+import com.kakario.communityscrap.ui.SiteWebScreen
 import com.kakario.communityscrap.ui.ViewerScreen
 
 /** 화면 사이에 넘겨줄 지금 보는 글 */
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
                                 onOpen = { p, list -> Current.post = p; Current.list = list; Store.markRead(p); nav.navigate("viewer") },
                                 onSettings = { nav.navigate("settings") },
                                 onBookmarks = { nav.navigate("bookmarks") },
+                                onCheck = { s -> nav.navigate("web/${s.name}/check") },
                             )
                         }
                         composable("viewer") {
@@ -131,8 +133,18 @@ class MainActivity : ComponentActivity() {
                         composable("settings") {
                             SettingsScreen(
                                 onLogin = { s -> nav.navigate("login/${s.name}") },
+                                onCopy = { s -> nav.navigate("web/${s.name}/copy") },
                                 onBack = { feed.refresh(); nav.popBackStack() },
                             )
+                        }
+                        composable("web/{site}/{mode}") { e ->
+                            val site = Site.valueOf(e.arguments?.getString("site") ?: Site.FMKOREA.name)
+                            val copy = e.arguments?.getString("mode") == "copy"
+                            val url = androidx.compose.runtime.remember { feed.checkUrl(site) }
+                            SiteWebScreen(site, url, copy, onDone = {
+                                nav.popBackStack()
+                                if (!copy) feed.afterCheck(site)
+                            })
                         }
                         composable("login/{site}") { e ->
                             val site = Site.valueOf(e.arguments?.getString("site") ?: Site.ARCA.name)
